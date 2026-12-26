@@ -1,0 +1,93 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070a18;color:#e8ebff;font:14px sans-serif;padding:12px}
+h1{font-size:19px;margin:0 0 10px}
+button,select,.btn{background:#171d3a;color:#e8ebff;border:1px solid #2c356b;border-radius:10px;padding:9px 12px;font:inherit}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+#run{width:100%;padding:15px;border:0;font-weight:700;font-size:16px;background:linear-gradient(90deg,#7c5cff,#2f9bff)}
+#ed{display:flex;height:42vh;background:#0c1128;border:1px solid #2c356b;border-radius:12px;overflow:hidden}
+#nums,#hl,#code{font:12px/18px monospace;margin:0;padding:8px;white-space:pre;tab-size:2}
+#nums{color:#56609a;text-align:right;overflow:hidden;min-width:38px}
+#area{position:relative;flex:1}
+#hl,#code{position:absolute;inset:0;overflow:auto}
+#code{width:100%;height:100%;background:transparent;color:transparent;caret-color:#fff;border:0;outline:0;resize:none}
+.c{color:#6b76a8}.s{color:#7ee0b8}.k{color:#b49bff}.n{color:#ffbf7a}.t{color:#62b4ff}
+#stage{margin:10px auto;background:#000;border-radius:12px;overflow:hidden;width:min(100%,340px);aspect-ratio:9/16}
+#stage iframe{width:100%;height:100%;border:0}
+#stage.full{position:fixed;inset:0;margin:auto;z-index:5;width:min(100vw,calc(100vh * var(--r)));border-radius:0}
+#close{display:none;position:fixed;right:10px;top:10px;z-index:6}
+.full~#close{display:block}
+#err{color:#ff8fa3;white-space:pre-wrap}
+</style></head><body>
+<h1>CodeMotion Studio</h1>
+<div class="row"><select id="files"></select><button id="add">Yangi fayl</button><button id="del">Faylni o‘chirish</button>
+<label class="btn">Import<input id="imp" type="file" multiple hidden></label><button id="clear">Tozalash</button></div>
+<div id="ed"><pre id="nums"></pre><div id="area"><pre id="hl"></pre><textarea id="code" wrap="off" spellcheck="false" autocapitalize="off"></textarea></div></div>
+<div class="row"><select id="fmt"><option value="9/16">Vertikal 9:16</option><option value="16/9">Gorizontal 16:9</option><option value="1/1">Kvadrat 1:1</option></select>
+<button id="replay">Qayta ijro</button><button id="stop">To‘xtatish</button><button id="fs">To‘liq ekran</button></div>
+<button id="run">Animatsiya yaratish</button>
+<div id="err"></div>
+<div id="stage" style="--r:9/16"></div><button id="close">Yopish</button>
+<script>
+const $=id=>document.getElementById(id), KEY='cms1';
+const demo=`<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0b1030;color:#fff;font:bold 12vw sans-serif}
+h1{animation:p 1.5s infinite alternate}@keyframes p{to{transform:scale(1.3);color:#7c5cff}}</style>
+<h1>Salom!</h1>`;
+let files={'index.html':demo},cur='index.html';
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d){files=d.files;cur=d.cur}}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({files,cur}))}catch(e){$('err').textContent='Saqlab bo‘lmadi: fayllar juda katta.'}}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const RX=/(\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\\])\/\/.*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|if|else|for|while|new|class|import|export|await|async)\b|\b(\d+\.?\d*)|(<\/?[a-zA-Z][\w-]*)/g;
+function paint(){const v=$('code').value;
+ $('nums').textContent=v.split('\n').map((_,i)=>i+1).join('\n');
+ let out='',last=0;
+ if(v.length<60000)for(const m of v.matchAll(RX)){const g=m.slice(1).findIndex(x=>x);out+=esc(v.slice(last,m.index))+'<span class="'+'csknt'[g]+'">'+esc(m[0])+'</span>';last=m.index+m[0].length}
+ $('hl').innerHTML=out+esc(v.slice(last))+'\n\n';sync()}
+function sync(){$('hl').scrollTop=$('nums').scrollTop=$('code').scrollTop;$('hl').scrollLeft=$('code').scrollLeft}
+function show(){$('files').replaceChildren(...Object.keys(files).map(n=>new Option(n,n,false,n===cur)));
+ const bin=files[cur].startsWith('data:');$('code').readOnly=bin;$('code').value=bin?'(media fayl: '+cur+')':files[cur];paint();save()}
+let timer;
+$('code').oninput=()=>{files[cur]=$('code').value;paint();clearTimeout(timer);timer=setTimeout(save,500)};
+$('code').onscroll=sync;
+$('files').onchange=e=>{cur=e.target.value;show()};
+$('add').onclick=()=>{let i=1;while(files['fayl'+i+'.js']!==undefined)i++;cur='fayl'+i+'.js';files[cur]='';show()};
+$('del').onclick=()=>{if(!confirm(cur+' o‘chirilsinmi?'))return;delete files[cur];if(!Object.keys(files).length)files['index.html']='';cur=Object.keys(files)[0];show()};
+$('clear').onclick=()=>{if(!$('code').readOnly&&confirm('Kod tozalansinmi?')){files[cur]='';show()}};
+$('imp').onchange=async e=>{for(const f of e.target.files){const text=/\.(html?|css|js|json|svg|txt)$/i.test(f.name);
+ files[f.name]=await new Promise(r=>{const rd=new FileReader();rd.onload=()=>r(rd.result);text?rd.readAsText(f):rd.readAsDataURL(f)});cur=f.name}
+ e.target.value='';show()};
+function build(){
+ const main=files['index.html']!==undefined?'index.html':Object.keys(files).find(n=>/\.html?$/i.test(n))||cur;
+ let h=files[main];
+ if(/\.js$/i.test(main))h='<body><script>'+h+'<\/script>';
+ for(const [n,c] of Object.entries(files)){if(n===main)continue;
+  const q=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  if(c.startsWith('data:'))continue;
+  if(/\.css$/i.test(n))h=h.replace(new RegExp('<link[^>]*href=["\'](\\./)?'+q+'["\'][^>]*>','g'),()=>'<style>'+c+'</style>');
+  else if(/\.js$/i.test(n))h=h.replace(new RegExp('<script[^>]*src=["\'](\\./)?'+q+'["\'][^>]*>\\s*<\/script>','g'),()=>'<script>'+c.replace(/<\/script/gi,'<\\/script')+'<\/script>')}
+ for(const [n,c] of Object.entries(files).sort((a,b)=>b[0].length-a[0].length)){if(!c.startsWith('data:'))continue;
+  const q=n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');h=h.replace(new RegExp('(?<=["\'(=]\\s*)(\\./)?'+q+'(?=["\')\\s>])','g'),()=>c)}
+ const libs=[[/\bTHREE\b/,'three.min.js'],[/\bgsap\b/,'gsap.min.js']].filter(l=>l[0].test(h));
+ h=h.replace(/<script[^>]*src=["']https?:[^"']*(three|gsap)(\.min)?\.js["'][^>]*>\s*<\/script>/gi,'').replace(/<!doctype[^>]*>/i,'');
+ return '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\';script-src \'unsafe-inline\' \'unsafe-eval\' https://app.local/lib/;style-src \'unsafe-inline\';img-src data: blob:;media-src data: blob:;font-src data:"><meta name="viewport" content="width=device-width,initial-scale=1">'
+ +'<script>onerror=(m,s,l)=>parent.postMessage({e:String(m),l},"*");onunhandledrejection=e=>parent.postMessage({e:String(e.reason),l:0},"*")<\/script>'
+ +libs.map(l=>'<script src="https://app.local/lib/'+l[1]+'"><\/script>').join('')+h}
+function stop(){$('stage').replaceChildren()}
+let last='';
+function play(){stop();$('err').textContent='';
+ const f=document.createElement('iframe');f.sandbox='allow-scripts';f.srcdoc=last;
+ $('stage').append(f);$('stage').scrollIntoView()}
+$('run').onclick=()=>{save();last=build();play()};
+$('replay').onclick=()=>{if(!last)last=build();play()};
+$('stop').onclick=stop;
+onmessage=e=>{const f=$('stage').firstChild;if(!f||e.source!==f.contentWindow)return;
+ const m=String(e.data?.e);
+ const uz=/SyntaxError/.test(m)?'Yozuvda xato (qavs yoki qo‘shtirnoqni tekshiring)':/is not defined/.test(m)?'Aniqlanmagan nom ishlatilgan':/TypeError/.test(m)?'Mavjud bo‘lmagan narsaga murojaat qilingan':'Kodda xato';
+ $('err').textContent+=uz+(e.data.l?', taxminan '+Number(e.data.l)+'-qator: ':': ')+m+'\n'};
+$('fmt').onchange=e=>{$('stage').style.setProperty('--r',e.target.value);$('stage').style.aspectRatio=e.target.value};
+$('fs').onclick=()=>{if($('stage').firstChild)$('stage').classList.add('full')};
+$('close').onclick=()=>$('stage').classList.remove('full');
+show();
+</script></body></html>
